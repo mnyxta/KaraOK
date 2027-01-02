@@ -15,7 +15,9 @@
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         .draggable-item { cursor: grab; }
         .draggable-item.dragging { opacity: 0.4; border-style: dashed; border-color: #f59e0b; }
-        #sortSelect option, #artistImageSourceSelect option {
+        #sortSelect option, #artistImageSourceSelect option, #languageFilterSelect option,
+        #artistLanguageChoice option, #languageManagerScope option, #languageBulkChoice option,
+        #languageManagerList select option {
             color: #0f172a;
             background-color: #ffffff;
         }
@@ -33,6 +35,7 @@
             #sortControls { min-width: 0; }
             #sortSelect { width: 100%; text-overflow: ellipsis; overflow: hidden; font-size: 11px; }
             #categoryControls { min-width: 0; }
+            #languageControls { min-width: 0; }
             #categoryControls button { padding-left: .25rem; padding-right: .25rem; min-height: 32px; }
             #viewTabs { scrollbar-width: thin; scrollbar-color: #475569 transparent; }
             #viewTabs::-webkit-scrollbar { height: 3px; }
@@ -126,6 +129,21 @@
                     <span class="w-2 h-2 rounded-full bg-teal-400 inline-block"></span> Alt
                 </button>
             </div>
+
+            <!-- Global Artist Language Filter (CZSK is Slovak + Czech) -->
+            <div id="languageControls" class="col-span-2 flex items-center min-w-0 w-full sm:w-auto bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs text-slate-300 gap-2">
+                <i class="fa-solid fa-language text-indigo-400" aria-hidden="true"></i>
+                <select id="languageFilterSelect" onchange="setLanguageFilter(this.value)" aria-label="Filter by language" class="bg-transparent text-white font-semibold focus:outline-none cursor-pointer text-xs w-full sm:w-auto min-w-0">
+                    <option value="all">All languages</option>
+                    <option value="en">English</option>
+                    <option value="sk">Slovak</option>
+                    <option value="cs">Czech</option>
+                    <option value="czsk">CZSK (Slovak + Czech)</option>
+                    <option value="sv">Swedish</option>
+                    <option value="other">Other</option>
+                    <option value="unassigned">Not set</option>
+                </select>
+            </div>
         </div>
 
         <div id="viewTabs" role="navigation" aria-label="Views" class="flex items-center gap-2 w-full justify-start lg:justify-center overflow-x-auto pb-1">
@@ -154,6 +172,7 @@
         <div class="flex items-center gap-2 min-w-0 max-w-full">
             <span id="selectedArtistName" class="text-sm sm:text-base font-bold text-indigo-400 truncate"></span>
             <span id="selectedArtistCategory" class="text-xs px-2 py-0.5 rounded-md font-bold uppercase"></span>
+            <span id="selectedArtistLanguage" class="inline-flex"></span>
             <span id="selectedArtistCount" class="text-xs bg-indigo-600/30 text-indigo-300 px-2.5 py-0.5 rounded-full font-semibold"></span>
         </div>
     </div>
@@ -165,6 +184,61 @@
             <p id="emptyMessage" class="text-sm">Loading database...</p>
         </div>
     </main>
+
+    <!-- Assign language to an entire artist (not to an individual song). -->
+    <div id="artistLanguageModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="artistLanguageTitle">
+        <div class="glass max-w-sm w-full rounded-2xl p-5 sm:p-6 border border-slate-700 shadow-2xl">
+            <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 id="artistLanguageTitle" class="font-bold text-base"><i class="fa-solid fa-language text-indigo-400 mr-2"></i>Artist language</h3>
+                <button onclick="closeArtistLanguageModal()" aria-label="Close" class="p-2 text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p id="artistLanguageName" class="font-semibold text-indigo-300 text-sm mb-1 break-words"></p>
+            <p class="text-xs text-slate-400 mb-4">Choose the main language of this artist's songs. All of their tracks will use this language filter.</p>
+            <label for="artistLanguageChoice" class="text-xs font-semibold text-slate-300">Language</label>
+            <select id="artistLanguageChoice" class="w-full mt-1 bg-slate-900 text-white border border-slate-700 rounded-xl px-3 py-3 text-sm">
+                <option value="">Not set</option>
+                <option value="en">English</option>
+                <option value="sk">Slovak</option>
+                <option value="cs">Czech</option>
+                <option value="sv">Swedish</option>
+                <option value="other">Other</option>
+            </select>
+            <div class="flex gap-2 mt-5">
+                <button onclick="saveArtistLanguageModal()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl py-2.5 text-sm font-bold">Save &amp; Sync</button>
+                <button onclick="closeArtistLanguageModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl px-4 py-2.5 text-sm">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Manage all artist languages, with a searchable bulk-edit list -->
+    <div id="languageManagerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="languageManagerTitle">
+        <div class="glass w-full max-w-2xl rounded-2xl p-4 sm:p-6 border border-slate-700 shadow-2xl flex flex-col gap-3" style="max-height:calc(100dvh - 2rem);overflow:hidden">
+            <div class="flex items-center justify-between gap-3">
+                <div><h3 id="languageManagerTitle" class="text-lg font-bold text-white"><i class="fa-solid fa-language text-indigo-400 mr-2"></i>Manage artist languages</h3>
+                    <p id="languageManagerSummary" class="text-xs text-slate-400 mt-1"></p></div>
+                <button onclick="closeLanguageManager()" aria-label="Close" class="p-2 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="languageManagerSearch" type="search" oninput="renderLanguageManager()" placeholder="Search artists..." aria-label="Search artists" class="min-w-0 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                <select id="languageManagerScope" onchange="renderLanguageManager()" aria-label="Show artists by language" class="min-w-0 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="all">All artists</option><option value="unassigned">Only not set</option>
+                    <option value="en">English</option><option value="sk">Slovak</option><option value="cs">Czech</option>
+                    <option value="czsk">CZSK</option><option value="sv">Swedish</option><option value="other">Other</option>
+                </select>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center rounded-lg border border-slate-700/70 bg-slate-900/60 p-2">
+                <span class="text-xs text-slate-400">Set all visible to:</span>
+                <select id="languageBulkChoice" aria-label="Bulk language" class="flex-1 min-w-[100px] bg-slate-900 border border-slate-700 rounded-md p-2 text-xs text-white">
+                    <option value="en">English</option><option value="sk">Slovak</option><option value="cs">Czech</option>
+                    <option value="sv">Swedish</option><option value="other">Other</option><option value="">Not set</option>
+                </select>
+                <button onclick="applyBulkArtistLanguage()" class="bg-indigo-600 hover:bg-indigo-500 px-3 py-2 rounded-lg text-xs font-bold">Apply</button>
+            </div>
+            <p class="text-[11px] text-slate-500">Assignments sync to languages.json. If sync fails, changes remain saved in this browser and will be retried on your next admin login.</p>
+            <div id="languageManagerList" class="overflow-y-auto flex-1 min-h-0 divide-y divide-slate-700/60" style="overscroll-behavior:contain"></div>
+            <button onclick="closeLanguageManager()" class="bg-slate-800 hover:bg-slate-700 rounded-xl py-2.5 font-semibold text-sm text-white">Done</button>
+        </div>
+    </div>
 
     <!-- Settings Modal -->
     <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
@@ -400,11 +474,19 @@
         let recents = JSON.parse(localStorage.getItem('karaoke_recents') || '[]');
         let todoList = JSON.parse(localStorage.getItem('karaoke_todo') || '[]');
         let artistCategories = JSON.parse(localStorage.getItem('karaoke_artist_categories') || '{}');
+        const ARTIST_LANGUAGES = Object.freeze({ en: 'English', sk: 'Slovak', cs: 'Czech', sv: 'Swedish', other: 'Other', unassigned: 'Not set' });
+        let artistLanguages = {};
+        let pendingLanguageChanges = {};
+        try { artistLanguages = sanitizeArtistLanguages(JSON.parse(localStorage.getItem('karaoke_artist_languages') || '{}')); } catch {}
+        try { pendingLanguageChanges = sanitizePendingLanguageChanges(JSON.parse(localStorage.getItem('karaoke_language_pending') || '{}')); } catch {}
+        let languageSyncQueue = Promise.resolve();
+        let editingArtistLanguage = null;
         
         let currentMode = 'all_songs'; 
         let selectedArtist = null;
         let draggedTodoId = null;
         let categoryFilter = 'all'; // 'all' | 'mainstream' | 'alternative'
+        let languageFilter = 'all'; // 'all' | 'en' | 'sk' | 'cs' | 'sv' | 'other' | 'czsk' | 'unassigned'
         let favoriteRandomRange = { min: 8, max: 10 }; // Last range used by Random Favorite
         const RANDOM_SESSION_KEY = 'karaoke_random_seen_song_ids';
         // One history for both random song pickers, kept only in this browser tab's session.
@@ -541,6 +623,213 @@
             render();
         }
 
+        function artistLanguageKey(artistName) {
+            return cleanArtistName(artistName).trim().toLowerCase();
+        }
+        function sanitizeArtistLanguages(raw) {
+            const out = {};
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+            for (const [key, value] of Object.entries(raw)) {
+                if (typeof key === 'string' && key.trim() && Object.hasOwn(ARTIST_LANGUAGES, value) && value !== 'unassigned') {
+                    out[key.trim().toLowerCase()] = value;
+                }
+            }
+            return out;
+        }
+        function sanitizePendingLanguageChanges(raw) {
+            const out = {};
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+            for (const [key, value] of Object.entries(raw)) {
+                if (key.trim() && (value === null || (Object.hasOwn(ARTIST_LANGUAGES, value) && value !== 'unassigned')))
+                    out[key.trim().toLowerCase()] = value;
+            }
+            return out;
+        }
+        function getArtistLanguage(artistName) {
+            return artistLanguages[artistLanguageKey(artistName)] || 'unassigned';
+        }
+        function languageMatchesFilter(artistName, filter = languageFilter) {
+            if (filter === 'all') return true;
+            const lang = getArtistLanguage(artistName);
+            return filter === 'czsk' ? (lang === 'sk' || lang === 'cs') : lang === filter;
+        }
+        function getLanguageLabel(code) { return ARTIST_LANGUAGES[code] || ARTIST_LANGUAGES.unassigned; }
+        function getActiveLanguageFilterLabel() {
+            return languageFilter === 'all' ? 'All languages'
+                : languageFilter === 'czsk' ? 'CZSK' : getLanguageLabel(languageFilter);
+        }
+        function getLanguageShortLabel(code) {
+            return ({ en: 'EN', sk: 'SK', cs: 'CZ', sv: 'SV', other: 'Other', unassigned: 'Not set' })[code] || 'Not set';
+        }
+        function languageBadgeClass(code) {
+            return code === 'unassigned' ? 'bg-slate-700/70 text-slate-300 border-slate-600/60'
+                : code === 'sk' || code === 'cs' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                : code === 'sv' ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+        }
+        function escapeHtml(text) {
+            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function languageEditorButton(artistName, compact = false) {
+            const code = getArtistLanguage(artistName);
+            const label = compact ? getLanguageShortLabel(code) : getLanguageLabel(code);
+            const buttonTitle = `Change language for ${artistName}`;
+            if (!hasAdminAccess()) return `<span title="${escapeHtml(getLanguageLabel(code))}" class="inline-flex items-center gap-1 border rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${languageBadgeClass(code)}">${escapeHtml(label)}</span>`;
+            return `<button type="button" title="${escapeHtml(buttonTitle)}" aria-label="${escapeHtml(buttonTitle)}" onclick="openArtistLanguageModal(event, ${escapeHtml(JSON.stringify(artistName))})" class="inline-flex items-center gap-1 border rounded-md px-1.5 py-0.5 text-[10px] font-semibold hover:border-indigo-400 ${languageBadgeClass(code)}"><i class="fa-solid fa-language" aria-hidden="true"></i>${escapeHtml(label)}</button>`;
+        }
+        function setLanguageFilter(value) {
+            if (value !== 'all' && value !== 'czsk' && !Object.hasOwn(ARTIST_LANGUAGES, value)) return;
+            languageFilter = value;
+            document.getElementById('languageFilterSelect').value = value;
+            render();
+        }
+        function saveLocalLanguageState() {
+            localStorage.setItem('karaoke_artist_languages', JSON.stringify(artistLanguages));
+            localStorage.setItem('karaoke_language_pending', JSON.stringify(pendingLanguageChanges));
+        }
+        async function loadArtistLanguages() {
+            const remote = (hasAdminAccess() ? await readAdminJson('languages.json') : null)
+                || await readPublicJson('languages.json');
+            if (remote && typeof remote === 'object' && !Array.isArray(remote)) {
+                artistLanguages = sanitizeArtistLanguages(remote);
+            }
+            // Offline / unsynced edits always take precedence over the public copy.
+            for (const [key, code] of Object.entries(pendingLanguageChanges)) {
+                if (code === null) delete artistLanguages[key];
+                else artistLanguages[key] = code;
+            }
+            saveLocalLanguageState();
+            if (hasAdminAccess() && Object.keys(pendingLanguageChanges).length) saveArtistLanguagesToGitHub();
+        }
+        function updateArtistLanguage(artistName, languageCode, redraw = true) {
+            if (!hasAdminAccess() || !artistName ||
+                (languageCode !== '' && !Object.hasOwn(ARTIST_LANGUAGES, languageCode)) || languageCode === 'unassigned') return false;
+            const key = artistLanguageKey(artistName);
+            if (!key) return false;
+            const code = languageCode || null;
+            if (code === null) delete artistLanguages[key];
+            else artistLanguages[key] = code;
+            pendingLanguageChanges[key] = code;
+            saveLocalLanguageState();
+            saveArtistLanguagesToGitHub();
+            if (redraw) render();
+            return true;
+        }
+        function saveArtistLanguagesToGitHub() {
+            if (!hasAdminAccess()) return Promise.resolve(false);
+            languageSyncQueue = languageSyncQueue.catch(() => {}).then(async () => {
+                const batch = { ...pendingLanguageChanges };
+                if (!Object.keys(batch).length) return true;
+                const owner = localStorage.getItem('gh_owner');
+                const repo = localStorage.getItem('gh_repo');
+                const token = localStorage.getItem('gh_token');
+                try {
+                    // Merge into latest server state to avoid overwriting unrelated artist edits.
+                    const latest = sanitizeArtistLanguages((await readAdminJson('languages.json')) || artistLanguages);
+                    for (const [key, code] of Object.entries(batch)) {
+                        if (code === null) delete latest[key];
+                        else latest[key] = code;
+                    }
+                    await updateGitHubFile(owner, repo, token, 'languages.json', JSON.stringify(latest, null, 2));
+                    for (const [key, code] of Object.entries(batch)) {
+                        if (Object.hasOwn(pendingLanguageChanges, key) && pendingLanguageChanges[key] === code)
+                            delete pendingLanguageChanges[key];
+                    }
+                    artistLanguages = { ...latest };
+                    for (const [key, code] of Object.entries(pendingLanguageChanges)) {
+                        if (code === null) delete artistLanguages[key];
+                        else artistLanguages[key] = code;
+                    }
+                    saveLocalLanguageState();
+                    return true;
+                } catch (error) {
+                    console.error('Could not sync languages.json:', error);
+                    showSyncError('Artist languages saved locally. GitHub sync failed; log in again to retry.');
+                    return false;
+                }
+            });
+            return languageSyncQueue;
+        }
+        function openArtistLanguageModal(event, artistName) {
+            if (event) event.stopPropagation();
+            if (!hasAdminAccess()) return;
+            editingArtistLanguage = artistName;
+            document.getElementById('artistLanguageName').textContent = artistName;
+            const code = getArtistLanguage(artistName);
+            document.getElementById('artistLanguageChoice').value = code === 'unassigned' ? '' : code;
+            document.getElementById('artistLanguageModal').classList.remove('hidden');
+        }
+        function closeArtistLanguageModal() {
+            editingArtistLanguage = null;
+            document.getElementById('artistLanguageModal').classList.add('hidden');
+        }
+        function saveArtistLanguageModal() {
+            if (!editingArtistLanguage) return;
+            updateArtistLanguage(editingArtistLanguage, document.getElementById('artistLanguageChoice').value);
+            closeArtistLanguageModal();
+            if (!document.getElementById('languageManagerModal').classList.contains('hidden')) renderLanguageManager();
+        }
+        function allArtistNames() {
+            return [...new Set(songs.filter(song => song && song.artist).map(song => song.artist))]
+                .sort((a, b) => a.localeCompare(b));
+        }
+        function openLanguageManager() {
+            if (!hasAdminAccess()) return;
+            document.getElementById('languageManagerSearch').value = '';
+            document.getElementById('languageManagerScope').value = 'unassigned';
+            document.getElementById('languageManagerModal').classList.remove('hidden');
+            renderLanguageManager();
+        }
+        function closeLanguageManager() { document.getElementById('languageManagerModal').classList.add('hidden'); }
+        function visibleLanguageManagerArtists() {
+            const search = document.getElementById('languageManagerSearch').value.toLocaleLowerCase().trim();
+            const scope = document.getElementById('languageManagerScope').value;
+            return allArtistNames().filter(artist =>
+                (!search || artist.toLocaleLowerCase().includes(search)) && languageMatchesFilter(artist, scope));
+        }
+        function renderLanguageManager() {
+            if (document.getElementById('languageManagerModal').classList.contains('hidden')) return;
+            const artists = allArtistNames();
+            const unassignedCount = artists.filter(artist => getArtistLanguage(artist) === 'unassigned').length;
+            document.getElementById('languageManagerSummary').textContent = `${artists.length - unassignedCount}/${artists.length} artists assigned · ${unassignedCount} not set`;
+            const matching = visibleLanguageManagerArtists();
+            const options = [['', 'Not set'], ['en','English'], ['sk','Slovak'], ['cs','Czech'], ['sv','Swedish'], ['other','Other']];
+            document.getElementById('languageManagerList').innerHTML = matching.length
+                ? matching.map(name => {
+                    const current = getArtistLanguage(name);
+                    const key = encodeURIComponent(name);
+                    return `<div class="flex gap-3 items-center py-2.5">
+                        <span class="text-sm font-semibold text-slate-100 flex-1 min-w-0 break-words">${escapeHtml(name)}</span>
+                        <select data-artist="${key}" onchange="changeLanguageFromManager(this)" aria-label="Language for ${escapeHtml(name)}" class="w-[124px] sm:w-44 shrink-0 bg-slate-900 text-white border border-slate-700 rounded-lg p-2 text-xs">
+                            ${options.map(([code,label]) => `<option value="${code}" ${current === (code || 'unassigned') ? 'selected' : ''}>${label}</option>`).join('')}
+                        </select></div>`;
+                }).join('')
+                : '<p class="text-sm text-slate-400 text-center py-8">No matching artists.</p>';
+        }
+        function changeLanguageFromManager(select) {
+            const name = decodeURIComponent(select.dataset.artist);
+            if (updateArtistLanguage(name, select.value)) renderLanguageManager();
+        }
+        function applyBulkArtistLanguage() {
+            if (!hasAdminAccess()) return;
+            const matching = visibleLanguageManagerArtists();
+            if (!matching.length) return;
+            const language = document.getElementById('languageBulkChoice').value;
+            const label = getLanguageLabel(language || 'unassigned');
+            if (!confirm(`Set ${matching.length} visible ${matching.length === 1 ? 'artist' : 'artists'} to ${label}?`)) return;
+            matching.forEach(name => {
+                const key = artistLanguageKey(name);
+                if (language === '') delete artistLanguages[key];
+                else artistLanguages[key] = language;
+                pendingLanguageChanges[key] = language || null;
+            });
+            saveLocalLanguageState();
+            saveArtistLanguagesToGitHub();
+            render();
+            renderLanguageManager();
+        }
+
         function sanitizeRatings(raw) {
             const result = {};
             if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
@@ -655,7 +944,7 @@
                 `<button type="button" onclick="chooseFavoriteRating(${n + 1})" class="min-h-[44px] rounded-lg border border-amber-500/30 bg-slate-800 text-amber-300 font-bold hover:bg-amber-500 hover:text-slate-950">${n + 1}</button>`
             ).join('');
             updateAdminUI();
-            await Promise.all([loadRatingState(), loadPlayStats(), loadCategories()]);
+            await Promise.all([loadRatingState(), loadPlayStats(), loadCategories(), loadArtistLanguages()]);
             if (hasAdminAccess()) await fetchAdminTodo();
             try {
                 const response = await fetch('songs.json?cache_bust=' + Date.now());
@@ -931,7 +1220,7 @@
             
             updateAdminUI(); 
             if (hasAdminAccess()) {
-                await Promise.all([loadRatingState(), loadPlayStats(), loadCategories(), fetchAdminTodo()]);
+                await Promise.all([loadRatingState(), loadPlayStats(), loadCategories(), loadArtistLanguages(), fetchAdminTodo()]);
                 if (totalPendingPlays()) syncPendingPlays();
             }
             closeSettingsModal(); 
@@ -1517,6 +1806,7 @@
             localStorage.setItem('karaoke_recents', JSON.stringify(recents));
             localStorage.setItem('karaoke_todo', JSON.stringify(todoList));
             localStorage.setItem('karaoke_artist_categories', JSON.stringify(artistCategories));
+            saveLocalLanguageState();
             
             document.getElementById('favCount').innerText = favoriteCount();
             document.getElementById('todoCount').innerText = todoList.filter(t => !t.done).length;
@@ -1737,8 +2027,10 @@
         }
 
         function filterByGlobalCategory(songList) {
-            if (categoryFilter === 'all') return songList;
-            return songList.filter(s => getArtistCategory(s.artist) === categoryFilter);
+            // Both filters are global: apply to All Songs, Favorites, Recents, Stats and random pickers.
+            return songList.filter(s =>
+                (categoryFilter === 'all' || getArtistCategory(s.artist) === categoryFilter)
+                && languageMatchesFilter(s.artist));
         }
 
         // Random Song and Random Favorite share their session history: switching filters
@@ -1842,7 +2134,7 @@
             document.getElementById('randomSongTitle').innerText = 'All songs picked!';
             document.getElementById('randomSongArtist').innerText = isFavorite
                 ? `You've already picked all ${eligible.length} eligible favorites rated ${range.min}–${range.max}.`
-                : `You've already picked all ${eligible.length} eligible songs in this category.`;
+                : `You've already picked all ${eligible.length} eligible songs matching the current filters.`;
             document.getElementById('randomSongAlbum').style.display = 'none';
             document.getElementById('randomImageContainer').innerHTML = '<i class="fa-solid fa-circle-check text-4xl text-emerald-400"></i>';
             document.getElementById('randomFavoriteRating').classList.add('hidden');
@@ -1856,7 +2148,7 @@
         function pickRandomSong() {
             const eligible = getEligibleRandomSongs(false);
             if (eligible.length === 0) {
-                alert(`No songs available for category: ${categoryFilter.toUpperCase()}`);
+                alert(`No songs available for the selected category and language filters.`);
                 return;
             }
             const available = unpickedRandomSongs(eligible);
@@ -1866,7 +2158,7 @@
             }
             const chosenSong = available[Math.floor(Math.random() * available.length)];
             recordRandomSongPick(chosenSong);
-            showRandomSongResult(chosenSong, `<i class="fa-solid fa-dice mr-1"></i> Random Song (${categoryFilter.toUpperCase()})`, pickRandomSong);
+            showRandomSongResult(chosenSong, `<i class="fa-solid fa-dice mr-1"></i> Random Song (${categoryFilter.toUpperCase()} · ${getActiveLanguageFilterLabel()})`, pickRandomSong);
         }
 
         function getMatchingFavoriteSongs(min, max) {
@@ -1894,10 +2186,10 @@
             const eligible = getMatchingFavoriteSongs(min, max);
             const remaining = unpickedRandomSongs(eligible).length;
             preview.innerText = eligible.length === 0
-                ? 'No rated favorites match this range and the current category filter.'
+                ? 'No rated favorites match this range and the current category/language filters.'
                 : remaining === 0
                     ? `All ${eligible.length} matching favorites have been picked this session. Change the range or reset the session picks.`
-                    : `${remaining} of ${eligible.length} matching ${eligible.length === 1 ? 'favorite' : 'favorites'} still unpicked (${categoryFilter.toUpperCase()}).`;
+                    : `${remaining} of ${eligible.length} matching ${eligible.length === 1 ? 'favorite' : 'favorites'} still unpicked (${categoryFilter.toUpperCase()} · ${getActiveLanguageFilterLabel()}).`;
             pickButton.disabled = remaining === 0;
         }
 
@@ -1935,7 +2227,7 @@
             const chosenSong = available[Math.floor(Math.random() * available.length)];
             recordRandomSongPick(chosenSong);
             showRandomSongResult(chosenSong,
-                `<i class="fa-solid fa-heart mr-1"></i> Random Favorite (${min}–${max} pts · ${categoryFilter.toUpperCase()})`,
+                `<i class="fa-solid fa-heart mr-1"></i> Random Favorite (${min}–${max} pts · ${categoryFilter.toUpperCase()} · ${getActiveLanguageFilterLabel()})`,
                 pickRandomFavorite, true);
         }
 
@@ -1950,13 +2242,14 @@
             if (categoryFilter !== 'all') {
                 availableArtists = availableArtists.filter(a => getArtistCategory(a) === categoryFilter);
             }
+            availableArtists = availableArtists.filter(a => languageMatchesFilter(a));
 
-            if (availableArtists.length === 0) return alert(`No artists found for category: ${categoryFilter.toUpperCase()}`);
+            if (availableArtists.length === 0) return alert('No artists found for the selected category and language filters.');
             
             const randomArtist = availableArtists[Math.floor(Math.random() * availableArtists.length)];
             const artistSongCount = songs.filter(s => s.artist === randomArtist).length;
 
-            document.getElementById('randomTypeTag').innerHTML = `<i class="fa-solid fa-user-astronaut mr-1"></i> Random Artist (${categoryFilter.toUpperCase()})`;
+            document.getElementById('randomTypeTag').innerHTML = `<i class="fa-solid fa-user-astronaut mr-1"></i> Random Artist (${categoryFilter.toUpperCase()} · ${getActiveLanguageFilterLabel()})`;
             document.getElementById('randomSongTitle').innerText = randomArtist;
             document.getElementById('randomSongArtist').innerText = `${artistSongCount} ${artistSongCount === 1 ? 'song' : 'songs'} available`;
             document.getElementById('randomSongAlbum').style.display = 'none';
@@ -2103,7 +2396,7 @@
                     <div class="grid grid-cols-2 gap-3"><div class="glass rounded-xl p-4"><div class="text-xs text-slate-400">Karaoke launches</div><div class="text-3xl text-indigo-300 font-black mt-1">${total}</div></div>
                     <div class="glass rounded-xl p-4"><div class="text-xs text-slate-400">Songs launched</div><div class="text-3xl text-indigo-300 font-black mt-1">${played.length}</div></div></div>
                     ${pendingNote}
-                    <p class="text-xs text-slate-400">Counts reflect clicks on Play Karaoke, not confirmed completed performances. Both charts respect the Main/Alt filter.</p>
+                    <p class="text-xs text-slate-400">Counts reflect clicks on Play Karaoke, not confirmed completed performances. Both charts respect the Main/Alt and language filters.</p>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <section class="glass rounded-xl p-4"><h3 class="text-base font-bold mb-2">Top 20 songs</h3>${songRows || '<p class="text-slate-500 text-sm py-4">Nothing launched yet.</p>'}</section>
                         <section class="glass rounded-xl p-4"><h3 class="text-base font-bold mb-2">Top 10 artists</h3>${artistRows || '<p class="text-slate-500 text-sm py-4">Nothing launched yet.</p>'}</section>
@@ -2124,6 +2417,7 @@
                 if (categoryFilter !== 'all') {
                     names = names.filter(name => getArtistCategory(name) === categoryFilter);
                 }
+                names = names.filter(name => languageMatchesFilter(name));
 
                 if (search) {
                     names = names.filter(n => n.toLowerCase().includes(search) || artistMap[n].some(s => s.title.toLowerCase().includes(search)));
@@ -2166,16 +2460,21 @@
                                 ` : ''}
                             </div>
                             <div class="p-3 flex-1 min-w-0 flex items-center justify-between gap-2 sm:flex-none">
-                                <div class="min-w-0 flex flex-col gap-1.5">
+                                <div class="min-w-0 flex flex-col items-start gap-1.5">
                                     <h3 class="font-bold text-sm text-slate-100 group-hover:text-indigo-400 break-words line-clamp-2 sm:truncate">${name}</h3>
                                     <span class="sm:hidden text-xs text-indigo-300 font-semibold">${count} ${count === 1 ? 'song' : 'songs'}</span>
+                                    ${languageEditorButton(name)}
                                 </div>
                                 <i class="fa-solid fa-chevron-right text-xs text-slate-500 shrink-0"></i>
                             </div>
                         </div>`;
                 }).join('');
 
-                container.innerHTML = gridHtml ? `<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">${gridHtml}</div>` : '<p class="text-center text-slate-500 py-10 text-sm">No artists found for selected category.</p>';
+                const languageManagerBar = isAdmin ? `<div class="mb-4 flex flex-wrap items-center justify-between gap-3 glass rounded-xl px-3 py-2.5">
+                    <span class="text-xs text-slate-400">Artist language tags · ${allArtistNames().filter(a => getArtistLanguage(a) === 'unassigned').length} not set</span>
+                    <button onclick="openLanguageManager()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white"><i class="fa-solid fa-language mr-1"></i>Manage Languages</button>
+                </div>` : '';
+                container.innerHTML = languageManagerBar + (gridHtml ? `<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">${gridHtml}</div>` : '<p class="text-center text-slate-500 py-10 text-sm">No artists match the selected filters.</p>');
 
                 // Obnovenie skrolovania po vykreslení zoznamu
                 setTimeout(() => {
@@ -2191,13 +2490,14 @@
 
             // Render Artist Songs View
             if (currentMode === 'artist_songs') {
-                let artistSongs = availableSongs.filter(s => s.artist === selectedArtist);
+                let artistSongs = filterByGlobalCategory(availableSongs.filter(s => s.artist === selectedArtist));
                 if (search) artistSongs = artistSongs.filter(s => s.title.toLowerCase().includes(search));
                 if (artistSongsSortMode === 'id_desc') artistSongs.sort((a, b) => Number(b.id) - Number(a.id));
                 else if (artistSongsSortMode === 'id_asc') artistSongs.sort((a, b) => Number(a.id) - Number(b.id));
                 else if (artistSongsSortMode === 'plays_desc') artistSongs.sort((a, b) => getPlayCount(b.id) - getPlayCount(a.id) || a.title.localeCompare(b.title));
                 else if (artistSongsSortMode === 'plays_asc') artistSongs.sort((a, b) => getPlayCount(a.id) - getPlayCount(b.id) || a.title.localeCompare(b.title));
                 document.getElementById('selectedArtistCount').innerText = `${artistSongs.length} songs`;
+            document.getElementById('selectedArtistLanguage').innerHTML = languageEditorButton(selectedArtist);
 
                 const listHtml = artistSongs.map((song, i) => `
                     <div onclick="playSong(${JSON.stringify(song).replace(/"/g, '&quot;')})" class="glass rounded-xl p-3 sm:p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between cursor-pointer hover:border-indigo-500/50 hover:bg-slate-800/80 transition group gap-2.5">
@@ -2333,6 +2633,7 @@
                             <div class="min-w-0">
                                 <h3 class="font-bold text-sm line-clamp-2 sm:line-clamp-1 text-slate-100 group-hover:text-indigo-400">${song.title}</h3>
                                 <p class="text-xs text-slate-400 line-clamp-1 mt-0.5">${song.artist}</p>
+                                <div class="mt-1">${currentMode === 'all_songs' ? languageEditorButton(song.artist) : languageEditorButton(song.artist, true)}</div>
                                 <p class="text-[11px] text-indigo-300 mt-1"><i class="fa-solid fa-microphone-lines mr-1"></i>${getPlayCount(song.id)} ${getPlayCount(song.id) === 1 ? 'sing' : 'sings'}</p>
                             </div>
                             <div class="pt-1 border-t border-slate-800/80 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1 min-w-0">
